@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "math.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -97,9 +97,13 @@ int main(void)
   HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_1);
   HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_2);
   HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_3);
-  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_1,1250);
+  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_1,2500);
   __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_2,2500);
-  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_3,3750);
+  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_3,2500);
+  HAL_GPIO_WritePin(GPIOB,GPIO_PIN_12,GPIO_PIN_SET);
+
+
+  float theta=0,amp=0.1f,step=0.01f;
 
   /* USER CODE END 2 */
 
@@ -110,6 +114,17 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+	  theta+=step;
+	  if(theta>6.2832f){
+		  theta-=6.2832f;
+	  }
+	  float da =0.5f +amp *sinf(theta);
+	  float db =0.5f +amp *sinf(theta -2.0944f);
+	  float dc =0.5f +amp *sinf(theta +2.0944f);
+	  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_1,da *5000);
+	  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_2,db *5000);
+	  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_3,dc *5000);
+	  HAL_Delay(1);
   }
   /* USER CODE END 3 */
 }
