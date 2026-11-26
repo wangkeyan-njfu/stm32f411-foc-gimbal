@@ -22,6 +22,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "math.h"
+#include <string.h>
+#include "as5600.h"
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -31,7 +34,14 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define ZERO_OFFSET 239
+#define POLE_PAIRS   7
+#define max_Uq   0.3f
+#define min_Uq   (-0.3f)
+#define max_integ 10
+#define min_integ (-10)
+#define max_aim_speed 20
+#define min_aim_speed (-20)
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -40,12 +50,23 @@
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
+I2C_HandleTypeDef hi2c1;
+
+TIM_HandleTypeDef htim2;
 TIM_HandleTypeDef htim3;
 
 UART_HandleTypeDef huart1;
 
 /* USER CODE BEGIN PV */
-
+float step=0.002f;
+volatile float theta=0;
+volatile float as5600_rad;
+volatile float speed;
+volatile float LPF=0;
+volatile float Uq=0;
+volatile float aim_speed;
+volatile float aim_angle=0;
+volatile float mech_angle;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -53,6 +74,8 @@ void SystemClock_Config(void);
 static void MX_GPIO_Init(void);
 static void MX_USART1_UART_Init(void);
 static void MX_TIM3_Init(void);
+static void MX_I2C1_Init(void);
+static void MX_TIM2_Init(void);
 /* USER CODE BEGIN PFP */
 
 /* USER CODE END PFP */
@@ -93,7 +116,10 @@ int main(void)
   MX_GPIO_Init();
   MX_USART1_UART_Init();
   MX_TIM3_Init();
+  MX_I2C1_Init();
+  MX_TIM2_Init();
   /* USER CODE BEGIN 2 */
+  as5600_BusRecover();
   HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_1);
   HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_2);
   HAL_TIM_PWM_Start(&htim3,TIM_CHANNEL_3);
@@ -101,10 +127,12 @@ int main(void)
   __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_2,2500);
   __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_3,2500);
   HAL_GPIO_WritePin(GPIOB,GPIO_PIN_12,GPIO_PIN_SET);
+  HAL_TIM_Base_Start_IT(&htim2);
 
 
-  float theta=0,amp=0.1f,step=0.01f;
 
+  uint32_t last_print=0;
+  char buf[200];
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -114,17 +142,14 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-	  theta+=step;
-	  if(theta>6.2832f){
-		  theta-=6.2832f;
-	  }
-	  float da =0.5f +amp *sinf(theta);
-	  float db =0.5f +amp *sinf(theta -2.0944f);
-	  float dc =0.5f +amp *sinf(theta +2.0944f);
-	  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_1,da *5000);
-	  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_2,db *5000);
-	  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_3,dc *5000);
-	  HAL_Delay(1);
+	  uint32_t now =HAL_GetTick();
+	  if(now -last_print >100){
+		  float as5600_deg =as5600_rad *360.0f/6.2832f;
+		  sprintf(buf,"angle=%.2f,aim=%.2f,aim_speed=%.2f,speed=%.2f,Uq=%.3f\r\n",
+		          mech_angle/6.2832f*360, aim_angle/6.2832f*360, aim_speed, LPF, Uq);
+		  HAL_UART_Transmit(&huart1,(uint8_t *)buf,strlen(buf),100);
+		  last_print = now;
+		  }
   }
   /* USER CODE END 3 */
 }
@@ -172,6 +197,85 @@ void SystemClock_Config(void)
   {
     Error_Handler();
   }
+}
+
+/**
+  * @brief I2C1 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_I2C1_Init(void)
+{
+
+  /* USER CODE BEGIN I2C1_Init 0 */
+
+  /* USER CODE END I2C1_Init 0 */
+
+  /* USER CODE BEGIN I2C1_Init 1 */
+
+  /* USER CODE END I2C1_Init 1 */
+  hi2c1.Instance = I2C1;
+  hi2c1.Init.ClockSpeed = 400000;
+  hi2c1.Init.DutyCycle = I2C_DUTYCYCLE_2;
+  hi2c1.Init.OwnAddress1 = 0;
+  hi2c1.Init.AddressingMode = I2C_ADDRESSINGMODE_7BIT;
+  hi2c1.Init.DualAddressMode = I2C_DUALADDRESS_DISABLE;
+  hi2c1.Init.OwnAddress2 = 0;
+  hi2c1.Init.GeneralCallMode = I2C_GENERALCALL_DISABLE;
+  hi2c1.Init.NoStretchMode = I2C_NOSTRETCH_DISABLE;
+  if (HAL_I2C_Init(&hi2c1) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN I2C1_Init 2 */
+
+  /* USER CODE END I2C1_Init 2 */
+
+}
+
+/**
+  * @brief TIM2 Initialization Function
+  * @param None
+  * @retval None
+  */
+static void MX_TIM2_Init(void)
+{
+
+  /* USER CODE BEGIN TIM2_Init 0 */
+
+  /* USER CODE END TIM2_Init 0 */
+
+  TIM_ClockConfigTypeDef sClockSourceConfig = {0};
+  TIM_MasterConfigTypeDef sMasterConfig = {0};
+
+  /* USER CODE BEGIN TIM2_Init 1 */
+
+  /* USER CODE END TIM2_Init 1 */
+  htim2.Instance = TIM2;
+  htim2.Init.Prescaler = 99;
+  htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
+  htim2.Init.Period = 999;
+  htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
+  htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
+  if (HAL_TIM_Base_Init(&htim2) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sClockSourceConfig.ClockSource = TIM_CLOCKSOURCE_INTERNAL;
+  if (HAL_TIM_ConfigClockSource(&htim2, &sClockSourceConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  sMasterConfig.MasterOutputTrigger = TIM_TRGO_RESET;
+  sMasterConfig.MasterSlaveMode = TIM_MASTERSLAVEMODE_DISABLE;
+  if (HAL_TIMEx_MasterConfigSynchronization(&htim2, &sMasterConfig) != HAL_OK)
+  {
+    Error_Handler();
+  }
+  /* USER CODE BEGIN TIM2_Init 2 */
+
+  /* USER CODE END TIM2_Init 2 */
+
 }
 
 /**
@@ -318,7 +422,108 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
+uint16_t last_data=0;
+int flag=0;
+float a=0.1f;
+float kp = 0.02f;
+float ki = 0.03f;
+float err;
+float integ=0;
+float kp_pos =10.0f;
+float angle_err;
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
+	if(htim->Instance == TIM2){
+		  uint16_t data;
+		  HAL_StatusTypeDef st =AS5600_Read(&data);
+		  if(st== HAL_OK){
+			  //位置环
+			  mech_angle = data/4096.0f *6.2832f;
+			  angle_err = aim_angle - mech_angle;
+			  if(angle_err>3.14159f){
+				  angle_err-=6.2832f;
+			  }
+			  else if(angle_err <-3.14159f){
+				  angle_err+=6.2832f;
+			  }
+			  aim_speed =kp_pos *angle_err;
+			  if(aim_speed>max_aim_speed){
+				  aim_speed=max_aim_speed;
+			  }
+			  else if(aim_speed < min_aim_speed){
+				  aim_speed = min_aim_speed;
+			  }
 
+
+
+			  //电场角度
+			  as5600_rad=(data-ZERO_OFFSET)*6.2832f/4096*POLE_PAIRS;
+		 	  while(as5600_rad>=6.2832f){
+		 		 as5600_rad-=6.2832f;
+		 	  }
+		 	  while(as5600_rad <0){
+		 		 as5600_rad+=6.2832f;
+		 	  }
+		 	  theta=as5600_rad + 1.5708f;
+		 	  if(theta>6.2832f){
+			  theta-=6.2832f;
+		 	  }
+
+
+		 	  //速度环
+		 	  if(flag){
+			  if(data-last_data >2048 ){
+				  speed = (data-last_data-4096)/4096.0f*6.2832f/0.001f;
+			  }
+			  else if(data-last_data <-2048){
+				  speed = (data-last_data+4096)/4096.0f*6.2832f/0.001f;
+			  }
+			  else{
+				  speed = (data-last_data)/4096.0f*6.2832f/0.001f;
+			  }
+			  LPF= LPF +a*(speed - LPF);
+			  err=aim_speed - LPF;
+			  integ+=err*0.001f;
+//integ上下限
+			  if(integ>max_integ){
+				  integ=max_integ;
+			  }
+			  else if(integ<min_integ){
+				  integ=min_integ;
+			  }
+
+
+			  Uq=kp*err + ki*integ;
+			  //uq上下限
+			  if(Uq>max_Uq){
+				  Uq=max_Uq;
+				  integ-=err*0.001f;
+			  }
+			  else if(Uq<min_Uq){
+				  Uq=min_Uq;
+				  integ-=err*0.001f;
+			  }
+		   }
+		  else{
+			  flag=1;
+		  }
+		  last_data = data;
+
+
+		  float da =0.5f +Uq *sinf(theta);
+		  float db =0.5f +Uq *sinf(theta -2.0944f);
+		  float dc =0.5f +Uq *sinf(theta +2.0944f);
+		  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_1,da *5000);
+		  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_2,db *5000);
+		  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_3,dc *5000);
+
+	  }
+		  else{
+			  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_1,2500);
+			  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_2,2500);
+			  __HAL_TIM_SET_COMPARE(&htim3,TIM_CHANNEL_3,2500);
+		  }
+	}
+}
 /* USER CODE END 4 */
 
 /**
