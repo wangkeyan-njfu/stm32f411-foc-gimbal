@@ -45,7 +45,7 @@ extern I2C_HandleTypeDef hi2c1;
 HAL_StatusTypeDef AS5600_Read(uint16_t *data){
 	HAL_StatusTypeDef st;
 	uint8_t raw[2];
-	st= HAL_I2C_Mem_Read(&hi2c1,AS5600_ADD, AS5600_REG_ANGLE,I2C_MEMADD_SIZE_8BIT, raw, 2, 100);
+	st= HAL_I2C_Mem_Read(&hi2c1,AS5600_ADD, AS5600_REG_ANGLE,I2C_MEMADD_SIZE_8BIT, raw, 2, 2);
 	if(st == HAL_OK){
 		*data = (raw[0]<<8 | raw[1]) & 0x0FFF;
 	}
