@@ -35,10 +35,10 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define ZERO_OFFSET 239
+#define ZERO_OFFSET 266
 #define POLE_PAIRS   7
-#define max_Uq   0.3f
-#define min_Uq   (-0.3f)
+#define max_Uq   0.45f
+#define min_Uq   (-0.45f)
 #define max_integ 2
 #define min_integ (-2)
 #define max_aim_speed 20
@@ -502,7 +502,7 @@ static void MX_GPIO_Init(void) {
 uint16_t last_data = 0;
 int flag = 0;
 float a = 0.1f;
-float kp = 0.06f;
+float kp = 0.09f;
 float ki = 0.03f;
 float err;
 float integ = 0;
@@ -542,22 +542,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 			else if(rel_angle <-3.1415926f){
 				rel_angle+=6.2832f;
 			}
-			if(fabsf(rel_angle)>0.70f){
-				__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, 2500);
-				__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_2, 2500);
-				__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_3, 2500);
-				Uq=0;
-				integ = 0;
-				last_data =data;
-
-			}
-			else{
 			angle_err = mpu_dir * (0.0f - angle_x)/180*3.1415926f;
 			aim_speed = kp_pos * angle_err;
 			if (aim_speed > max_aim_speed) {
 				aim_speed = max_aim_speed;
 			} else if (aim_speed < min_aim_speed) {
 				aim_speed = min_aim_speed;
+			}
+			// 单向软限位：超过 ±40°(0.70rad) 仅禁止继续往外转，允许往回拉
+			if (rel_angle > 0.70f && aim_speed > 0.0f) {
+				aim_speed = 0.0f;
+			} else if (rel_angle < -0.70f && aim_speed < 0.0f) {
+				aim_speed = 0.0f;
 			}
 
 			//电场角度
@@ -608,7 +604,6 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 			}
 			last_data = data;
 
-
 			float da = 0.5f + Uq * sinf(theta);
 			float db = 0.5f + Uq * sinf(theta - 2.0944f);
 			float dc = 0.5f + Uq * sinf(theta + 2.0944f);
@@ -616,7 +611,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 			__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_2, db * 5000);
 			__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_3, dc * 5000);
 
-		}} else {
+		} else {
 			__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_1, 2500);
 			__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_2, 2500);
 			__HAL_TIM_SET_COMPARE(&htim3, TIM_CHANNEL_3, 2500);
